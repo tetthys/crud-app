@@ -17,10 +17,10 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"], option
 wasm-bindgen = { version = "=0.2.105", optional = true }
 serde = { version = "1", features = ["derive"] }
 uuid = { version = "1", features = ["v4"], optional = true }
-axum-extra = { version = "0.10", features = ["cookie"] }
+axum-extra = { version = "0.10", features = ["cookie"], optional = true }
 tetthys-auth = { version = "0.1.0"}
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "mysql", "macros"] , optional = true }
-dotenvy = { version = "0.15", optional = true }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "mysql", "macros"] }
+dotenvy = "0.15"
 
 [features]
 hydrate = [
@@ -33,8 +33,7 @@ ssr = [
     "dep:tokio",
     "dep:leptos_axum",
     "dep:uuid",
-    "dep:sqlx",
-    "dep:dotenvy",
+    "dep:axum-extra",
     "leptos/ssr",
     "leptos_meta/ssr",
     "leptos_router/ssr",
