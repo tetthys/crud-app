@@ -21,12 +21,14 @@ axum-extra = { version = "0.10", features = ["cookie"], optional = true }
 tetthys-auth = { version = "0.1.0"}
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "mysql", "macros"] }
 dotenvy = "0.15"
+getrandom = { version = "0.2", features = ["js"], optional = true }
 
 [features]
 hydrate = [
     "leptos/hydrate",
     "dep:console_error_panic_hook",
     "dep:wasm-bindgen",
+    "dep:getrandom",
 ]
 ssr = [
     "dep:axum",
