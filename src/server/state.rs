@@ -1,32 +1,27 @@
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, RwLock};
+// src/server/state.rs
+use std::sync::Arc;
 
-use super::auth::User;
-use super::posts::Post;
+#[cfg(feature = "ssr")]
+use sqlx::MySqlPool;
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct AppState {
-    // English comment: session id -> User
-    pub sessions: Arc<RwLock<HashMap<String, User>>>,
-    // English comment: post id -> Post
-    pub posts: Arc<RwLock<HashMap<u64, Post>>>,
-    // English comment: monotonically increasing id allocator
-    pub next_post_id: Arc<Mutex<u64>>,
+    // English comment: shared DB pool (clone is cheap; internally Arc)
+    #[cfg(feature = "ssr")]
+    pub db: MySqlPool,
 }
 
 impl AppState {
-    pub fn new() -> Self {
-        Self {
-            sessions: Arc::new(RwLock::new(HashMap::new())),
-            posts: Arc::new(RwLock::new(HashMap::new())),
-            next_post_id: Arc::new(Mutex::new(1)),
-        }
+    #[cfg(feature = "ssr")]
+    pub async fn new_from_env() -> Result<Self, sqlx::Error> {
+        // English comment: sqlx reads DATABASE_URL from env by default via connect.
+        let db = MySqlPool::connect(&std::env::var("DATABASE_URL").expect("DATABASE_URL missing"))
+            .await?;
+        Ok(Self { db })
     }
 
-    pub fn alloc_post_id(&self) -> u64 {
-        let mut g = self.next_post_id.lock().expect("next_post_id poisoned");
-        let id = *g;
-        *g += 1;
-        id
+    #[cfg(feature = "ssr")]
+    pub fn db(&self) -> &MySqlPool {
+        &self.db
     }
 }

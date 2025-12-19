@@ -17,14 +17,19 @@ async fn main() {
     use crud_app::app::{shell, App};
     use crud_app::server::{auth, state::AppState};
 
+    // English comment: load .env for DATABASE_URL (safe in prod too)
+    dotenvy::dotenv().ok();
+
     let conf = get_configuration(None).unwrap();
     let addr = conf.leptos_options.site_addr;
     let leptos_options = conf.leptos_options;
 
     let routes = generate_route_list(App);
 
-    // English comment: in-memory shared state for POC.
-    let app_state = AppState::new();
+    // English comment: DB-backed shared state.
+    let app_state = AppState::new_from_env()
+        .await
+        .expect("failed to init AppState (DB)");
 
     // English comment: middleware that installs tetthys-auth request scope (Axum 0.8 style).
     async fn auth_scope_layer(req: Request<Body>, next: Next) -> Response {
