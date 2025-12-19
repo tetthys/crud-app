@@ -1,1 +1,48 @@
-```
+# docker-compose.yml
+services:
+  mysql:
+    image: mysql:8.4.7
+    container_name: ${MYSQL_CONTAINER_NAME:-crud-mysql}
+    restart: unless-stopped
+
+    # 개발용: 필요하면 열고, 운영이면 주석 처리 후 내부 네트워크만 사용 권장
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-crud_app}
+      MYSQL_USER: ${MYSQL_USER:-crud}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+
+      # init 속도 (timezone tables 불필요하면 1 유지)
+      MYSQL_INITDB_SKIP_TZINFO: ${MYSQL_INITDB_SKIP_TZINFO:-1}
+
+      # 컨테이너 TZ(옵션): 로그/함수에 영향 줄 수 있으니 UTC 권장
+      TZ: ${TZ:-UTC}
+
+    # ✅ MySQL 8.4.7: default-authentication-plugin 옵션 제거
+    # ✅ charset/collation/bind-address 등은 my.cnf로 관리 권장
+    command: ["mysqld"]
+
+    stop_grace_period: 60s
+
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+      # my.cnf 파일을 여기에 둔다고 가정 (예: docker/mysql/conf.d/my.cnf)
+      - ./docker/mysql/conf.d:/etc/mysql/conf.d:ro
+
+      # 최초 초기화시에만 실행되는 스크립트들
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+
+    healthcheck:
+      # root 로그인으로 ping (가장 신뢰도가 높음)
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+volumes:
+  mysql_data:
