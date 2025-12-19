@@ -1,0 +1,47 @@
+services:
+  mysql:
+    image: mysql:8.4.7
+    container_name: ${MYSQL_CONTAINER_NAME:-crud-mysql}
+    restart: unless-stopped
+
+    # English comment: don't publish port by default in production; enable if needed.
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+
+      # English comment: faster init; set to 0 if you need timezone tables.
+      MYSQL_INITDB_SKIP_TZINFO: ${MYSQL_INITDB_SKIP_TZINFO:-1}
+
+    # English comment: better reliability on container stop/restart
+    stop_grace_period: 60s
+
+    # English comment: avoid OOM-killer surprises; tune per machine (compose v2 ignores deploy on some setups)
+    mem_limit: ${MYSQL_MEM_LIMIT:-1g}
+
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+      # English comment: custom config
+      - ./docker/mysql/conf.d:/etc/mysql/conf.d:ro
+
+      # English comment: init scripts (only run on first init of empty datadir)
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -u\"$${MYSQL_USER}\" -p\"$${MYSQL_PASSWORD}\" --silent"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+volumes:
+  mysql_data:
