@@ -1,13 +1,21 @@
+// src/main.rs
+
 #[cfg(feature = "ssr")]
 #[tokio::main]
 async fn main() {
-    use axum::middleware;
-    use axum::Router;
+    use axum::{
+        body::Body,
+        http::Request,
+        middleware::{self, Next},
+        response::Response,
+        Router,
+    };
+    use axum_extra::extract::cookie::CookieJar;
     use leptos::prelude::*;
     use leptos_axum::{generate_route_list, LeptosRoutes};
 
     use crud_app::app::{shell, App};
-    use crud_app::server::state::AppState;
+    use crud_app::server::{auth, state::AppState};
 
     let conf = get_configuration(None).unwrap();
     let addr = conf.leptos_options.site_addr;
@@ -18,29 +26,23 @@ async fn main() {
     // English comment: in-memory shared state for POC.
     let app_state = AppState::new();
 
-    // English comment: middleware that installs tetthys-auth request scope.
-    async fn auth_scope_layer<B>(
-        mut req: axum::http::Request<B>,
-        next: middleware::Next<B>,
-    ) -> axum::response::Response {
-        // --- Extract sid from Cookie header (sync) ---
-        // English comment: cookie parsing here is synchronous and runs before handlers.
+    // English comment: middleware that installs tetthys-auth request scope (Axum 0.8 style).
+    async fn auth_scope_layer(req: Request<Body>, next: Next) -> Response {
+        // English comment: parse sid cookie synchronously before hitting handlers.
         let sid: Option<String> = {
-            use axum_extra::extract::cookie::CookieJar;
             let jar = CookieJar::from_headers(req.headers());
             jar.get("sid").map(|c| c.value().to_string())
         };
 
-        // --- Install request-scope data for tetthys-auth ---
-        // English comment: these functions are available only on SSR builds.
-        crud_app::server::auth::set_request_sid_for_ssr(sid);
-        crud_app::server::auth::install_auth_scope_for_ssr();
+        // English comment: install request scope for tetthys-auth (SSR-only exports).
+        auth::set_request_sid_for_ssr(sid);
+        auth::install_auth_scope_for_ssr();
 
-        // English comment: ensure cleanup even if handler errors/panics are not expected.
+        // English comment: ensure cleanup at end of request.
         struct Cleanup;
         impl Drop for Cleanup {
             fn drop(&mut self) {
-                crud_app::server::auth::clear_auth_scope_for_ssr();
+                auth::clear_auth_scope_for_ssr();
             }
         }
         let _cleanup = Cleanup;
@@ -62,8 +64,9 @@ async fn main() {
             },
         )
         .fallback(leptos_axum::file_and_error_handler(shell))
-        // ✅ Important: install middleware BEFORE state, so it wraps all routes.
+        // English comment: wrap all routes with auth scope.
         .layer(middleware::from_fn(auth_scope_layer))
+        // English comment: leptos_options is used as Axum state by leptos_axum helpers.
         .with_state(leptos_options);
 
     let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
