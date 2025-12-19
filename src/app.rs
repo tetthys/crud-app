@@ -44,6 +44,9 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
 
 #[component]
 pub fn App() -> impl IntoView {
+    // English comment: meta context is needed for Title/MetaTags when using App directly (SSR/hydrate).
+    provide_meta_context();
+
     view! {
         <Router>
             <main class="container py-4" style="max-width: 760px;">

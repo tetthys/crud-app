@@ -1,8 +1,7 @@
-// src/server/posts.rs
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::server::auth::{me, User};
+use crate::server::auth::User;
 use crate::server::state::AppState;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -13,28 +12,28 @@ pub struct Post {
     pub author: String,
 }
 
-fn require_username(user: Option<User>) -> Result<String, ServerFnError> {
-    user.map(|u| u.username)
-        .ok_or_else(|| ServerFnError::new("unauthorized"))
+// English comment: map AuthError into ServerFnError consistently.
+fn auth_to_server_err(e: tetthys_auth::AuthError) -> ServerFnError {
+    ServerFnError::new(e.to_string())
 }
 
 #[server(ListPosts, "/api")]
 pub async fn list_posts() -> Result<Vec<Post>, ServerFnError> {
     #[cfg(feature = "ssr")]
     {
-        let state = use_context::<AppState>()
-            .ok_or_else(|| ServerFnError::new("missing AppState"))?;
-        let _username = require_username(me().await?)?;
+        let _user = tetthys_auth::auth_require::<User>().map_err(auth_to_server_err)?;
+
+        let state = use_context::<AppState>().ok_or_else(|| ServerFnError::new("missing AppState"))?;
 
         let posts = state.posts.read().expect("posts rwlock poisoned");
         let mut v: Vec<Post> = posts.values().cloned().collect();
         v.sort_by_key(|p| p.id);
-        return Ok(v);
+        Ok(v)
     }
 
     #[cfg(not(feature = "ssr"))]
     {
-        return Err(ServerFnError::new("list_posts called without ssr feature"));
+        Err(ServerFnError::new("list_posts called without ssr feature"))
     }
 }
 
@@ -42,21 +41,18 @@ pub async fn list_posts() -> Result<Vec<Post>, ServerFnError> {
 pub async fn get_post(id: u64) -> Result<Post, ServerFnError> {
     #[cfg(feature = "ssr")]
     {
-        let state = use_context::<AppState>()
-            .ok_or_else(|| ServerFnError::new("missing AppState"))?;
-        let _username = require_username(me().await?)?;
+        let _user = tetthys_auth::auth_require::<User>().map_err(auth_to_server_err)?;
+
+        let state = use_context::<AppState>().ok_or_else(|| ServerFnError::new("missing AppState"))?;
 
         let posts = state.posts.read().expect("posts rwlock poisoned");
-        return posts
-            .get(&id)
-            .cloned()
-            .ok_or_else(|| ServerFnError::new("not found"));
+        posts.get(&id).cloned().ok_or_else(|| ServerFnError::new("not found"))
     }
 
     #[cfg(not(feature = "ssr"))]
     {
         let _ = id;
-        return Err(ServerFnError::new("get_post called without ssr feature"));
+        Err(ServerFnError::new("get_post called without ssr feature"))
     }
 }
 
@@ -64,23 +60,28 @@ pub async fn get_post(id: u64) -> Result<Post, ServerFnError> {
 pub async fn create_post(title: String, body: String) -> Result<Post, ServerFnError> {
     #[cfg(feature = "ssr")]
     {
-        let state = use_context::<AppState>()
-            .ok_or_else(|| ServerFnError::new("missing AppState"))?;
-        let author = require_username(me().await?)?;
+        let user = tetthys_auth::auth_require::<User>().map_err(auth_to_server_err)?;
+
+        let state = use_context::<AppState>().ok_or_else(|| ServerFnError::new("missing AppState"))?;
 
         let id = state.alloc_post_id();
-        let post = Post { id, title, body, author };
+        let post = Post {
+            id,
+            title,
+            body,
+            author: user.username,
+        };
 
         let mut posts = state.posts.write().expect("posts rwlock poisoned");
         posts.insert(id, post.clone());
 
-        return Ok(post);
+        Ok(post)
     }
 
     #[cfg(not(feature = "ssr"))]
     {
         let _ = (title, body);
-        return Err(ServerFnError::new("create_post called without ssr feature"));
+        Err(ServerFnError::new("create_post called without ssr feature"))
     }
 }
 
@@ -88,28 +89,26 @@ pub async fn create_post(title: String, body: String) -> Result<Post, ServerFnEr
 pub async fn update_post(id: u64, title: String, body: String) -> Result<(), ServerFnError> {
     #[cfg(feature = "ssr")]
     {
-        let state = use_context::<AppState>()
-            .ok_or_else(|| ServerFnError::new("missing AppState"))?;
-        let username = require_username(me().await?)?;
+        let user = tetthys_auth::auth_require::<User>().map_err(auth_to_server_err)?;
+
+        let state = use_context::<AppState>().ok_or_else(|| ServerFnError::new("missing AppState"))?;
 
         let mut posts = state.posts.write().expect("posts rwlock poisoned");
-        let p = posts
-            .get_mut(&id)
-            .ok_or_else(|| ServerFnError::new("not found"))?;
+        let p = posts.get_mut(&id).ok_or_else(|| ServerFnError::new("not found"))?;
 
-        if p.author != username {
+        if p.author != user.username {
             return Err(ServerFnError::new("forbidden"));
         }
 
         p.title = title;
         p.body = body;
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(not(feature = "ssr"))]
     {
         let _ = (id, title, body);
-        return Err(ServerFnError::new("update_post called without ssr feature"));
+        Err(ServerFnError::new("update_post called without ssr feature"))
     }
 }
 
@@ -117,27 +116,24 @@ pub async fn update_post(id: u64, title: String, body: String) -> Result<(), Ser
 pub async fn delete_post(id: u64) -> Result<(), ServerFnError> {
     #[cfg(feature = "ssr")]
     {
-        let state = use_context::<AppState>()
-            .ok_or_else(|| ServerFnError::new("missing AppState"))?;
-        let username = require_username(me().await?)?;
+        let user = tetthys_auth::auth_require::<User>().map_err(auth_to_server_err)?;
+
+        let state = use_context::<AppState>().ok_or_else(|| ServerFnError::new("missing AppState"))?;
 
         let mut posts = state.posts.write().expect("posts rwlock poisoned");
-        let existing = posts
-            .get(&id)
-            .cloned()
-            .ok_or_else(|| ServerFnError::new("not found"))?;
+        let existing = posts.get(&id).cloned().ok_or_else(|| ServerFnError::new("not found"))?;
 
-        if existing.author != username {
+        if existing.author != user.username {
             return Err(ServerFnError::new("forbidden"));
         }
 
         posts.remove(&id);
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(not(feature = "ssr"))]
     {
         let _ = id;
-        return Err(ServerFnError::new("delete_post called without ssr feature"));
+        Err(ServerFnError::new("delete_post called without ssr feature"))
     }
 }

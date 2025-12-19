@@ -1,13 +1,13 @@
-// src/server/state.rs
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 
+use super::auth::User;
 use super::posts::Post;
 
 #[derive(Clone, Default)]
 pub struct AppState {
-    // English comment: session id -> username
-    pub sessions: Arc<RwLock<HashMap<String, String>>>,
+    // English comment: session id -> User
+    pub sessions: Arc<RwLock<HashMap<String, User>>>,
     // English comment: post id -> Post
     pub posts: Arc<RwLock<HashMap<u64, Post>>>,
     // English comment: monotonically increasing id allocator
@@ -24,10 +24,7 @@ impl AppState {
     }
 
     pub fn alloc_post_id(&self) -> u64 {
-        let mut g = self
-            .next_post_id
-            .lock()
-            .expect("next_post_id mutex poisoned");
+        let mut g = self.next_post_id.lock().expect("next_post_id poisoned");
         let id = *g;
         *g += 1;
         id
