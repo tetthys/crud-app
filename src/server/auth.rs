@@ -175,10 +175,11 @@ mod ssr {
         fn sign_in(&self, user: &User) -> Result<(), AuthError> {
             let pool = pool_from_context()?;
             let res = use_context::<ResponseOptions>().ok_or(AuthError::MissingContext)?;
-
+        
             let sid = Uuid::new_v4().to_string();
+            let sid_db = sid.clone(); // ✅ NEW
             let user_id = user.id;
-
+        
             block_on_db(async move {
                 sqlx::query(
                     r#"
@@ -186,18 +187,18 @@ mod ssr {
                     VALUES (?, ?, CURRENT_TIMESTAMP)
                     "#,
                 )
-                .bind(&sid)
+                .bind(&sid_db) // ✅ use sid_db
                 .bind(user_id)
                 .execute(&pool)
                 .await
                 .map_err(|e| AuthError::ProviderFailed(e.to_string()))?;
-
+            
                 Ok::<(), AuthError>(())
             })?;
-
-            set_cookie(&res, "sid", &sid).map_err(|e| AuthError::ProviderFailed(e.to_string()))?;
-
-            // English comment: keep request scope consistent after sign-in.
+        
+            set_cookie(&res, "sid", &sid) // ✅ use original sid
+                .map_err(|e| AuthError::ProviderFailed(e.to_string()))?;
+        
             set_request_sid_for_ssr(Some(sid));
             Ok(())
         }

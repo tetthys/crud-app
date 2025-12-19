@@ -2,8 +2,7 @@
 
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
-use sqlx::Row;
-use tetthys_auth::{auth_require};
+use tetthys_auth::auth_require;
 
 use crate::server::auth::User;
 use crate::server::state::AppState;
@@ -16,15 +15,12 @@ pub struct Post {
     pub author: String,
 }
 
-// ------------------------------------------------------------
-// List
-// ------------------------------------------------------------
-
 #[server(ListPosts, "/api")]
 pub async fn list_posts() -> Result<Vec<Post>, ServerFnError> {
     #[cfg(feature = "ssr")]
     {
-        // English comment: must be authenticated
+        use sqlx::Row;
+
         let _user: User = auth_require::<User>()
             .map_err(|e| ServerFnError::new(e.to_string()))?;
 
@@ -47,7 +43,7 @@ pub async fn list_posts() -> Result<Vec<Post>, ServerFnError> {
         .await
         .map_err(|e| ServerFnError::new(e.to_string()))?;
 
-        let posts = rows
+        Ok(rows
             .into_iter()
             .map(|r| Post {
                 id: r.get::<u64, _>("id"),
@@ -55,9 +51,7 @@ pub async fn list_posts() -> Result<Vec<Post>, ServerFnError> {
                 body: r.get::<String, _>("body"),
                 author: r.get::<String, _>("author"),
             })
-            .collect();
-
-        Ok(posts)
+            .collect())
     }
 
     #[cfg(not(feature = "ssr"))]
@@ -66,14 +60,12 @@ pub async fn list_posts() -> Result<Vec<Post>, ServerFnError> {
     }
 }
 
-// ------------------------------------------------------------
-// Get one
-// ------------------------------------------------------------
-
 #[server(GetPost, "/api")]
 pub async fn get_post(id: u64) -> Result<Post, ServerFnError> {
     #[cfg(feature = "ssr")]
     {
+        use sqlx::Row;
+
         let _user: User = auth_require::<User>()
             .map_err(|e| ServerFnError::new(e.to_string()))?;
 
@@ -113,10 +105,6 @@ pub async fn get_post(id: u64) -> Result<Post, ServerFnError> {
         Err(ServerFnError::new("get_post called without ssr feature"))
     }
 }
-
-// ------------------------------------------------------------
-// Create
-// ------------------------------------------------------------
 
 #[server(CreatePost, "/api")]
 pub async fn create_post(title: String, body: String) -> Result<Post, ServerFnError> {
@@ -158,10 +146,6 @@ pub async fn create_post(title: String, body: String) -> Result<Post, ServerFnEr
     }
 }
 
-// ------------------------------------------------------------
-// Update
-// ------------------------------------------------------------
-
 #[server(UpdatePost, "/api")]
 pub async fn update_post(id: u64, title: String, body: String) -> Result<(), ServerFnError> {
     #[cfg(feature = "ssr")]
@@ -200,10 +184,6 @@ pub async fn update_post(id: u64, title: String, body: String) -> Result<(), Ser
         Err(ServerFnError::new("update_post called without ssr feature"))
     }
 }
-
-// ------------------------------------------------------------
-// Delete
-// ------------------------------------------------------------
 
 #[server(DeletePost, "/api")]
 pub async fn delete_post(id: u64) -> Result<(), ServerFnError> {
